@@ -135,70 +135,121 @@ flat round dense icon="refresh" color="primary" :loading="store.dataLoading" :di
     <!-- ═══ Main Content ════════════════════════════════════════════════ -->
     <div class="dashboard-content-layout row no-wrap">
       <!-- ─── Left Panel: Fields ─────────────────────────────────────── -->
-      <div class="fields-sidebar col-auto column no-wrap">
-        <div class="panel-header row items-center q-pa-md text-weight-medium">
-          <q-icon name="tune" size="20px" class="q-mr-sm text-primary" />
-          <span>Campos de Datos</span>
+      <div
+        class="fields-sidebar col-auto column no-wrap"
+        :class="{
+          'fields-sidebar--collapsed': sidebarCollapsed,
+          'fields-sidebar--mobile': $q.screen.lt.md
+        }"
+      >
+        <!-- Header (visible when expanded or on mobile) -->
+        <div
+          v-if="!sidebarCollapsed || $q.screen.lt.md"
+          class="panel-header row no-wrap items-center justify-between q-py-sm q-px-md text-weight-medium"
+        >
+          <div class="row no-wrap items-center col ellipsis q-mr-sm">
+            <q-icon name="view_column" size="18px" class="q-mr-xs text-primary flex-shrink-0" />
+            <span class="text-weight-bold text-sm ellipsis">Columnas Disponibles</span>
+            <q-badge
+              v-if="totalFieldsCount"
+              :label="totalFieldsCount"
+              color="primary"
+              outline
+              class="q-ml-xs text-xs flex-shrink-0"
+            />
+          </div>
+          <q-btn
+            flat round dense size="sm"
+            :icon="$q.screen.lt.md ? (sidebarCollapsed ? 'expand_more' : 'expand_less') : 'chevron_left'"
+            color="grey-7"
+            class="flex-shrink-0"
+            @click="sidebarCollapsed = !sidebarCollapsed"
+          >
+            <q-tooltip>{{ sidebarCollapsed ? 'Expandir columnas disponibles' : 'Colapsar columnas disponibles' }}</q-tooltip>
+          </q-btn>
         </div>
-        <div class="q-px-md q-pb-sm">
-          <q-input v-model="fieldSearch" dense outlined placeholder="Filtrar campos..." clearable bg-color="white" class="custom-search">
-            <template #prepend><q-icon name="search" size="18px" class="text-grey-6" /></template>
-          </q-input>
+
+        <!-- Collapsed vertical rail (desktop only) -->
+        <div
+          v-if="sidebarCollapsed && !$q.screen.lt.md"
+          class="sidebar-collapsed-vertical col column items-center justify-start q-py-md cursor-pointer"
+          @click="sidebarCollapsed = false"
+        >
+          <q-btn
+            flat round dense size="sm"
+            icon="chevron_right"
+            color="grey-7"
+            class="q-mb-md"
+            @click.stop="sidebarCollapsed = false"
+          >
+            <q-tooltip>Expandir columnas disponibles</q-tooltip>
+          </q-btn>
+          <div class="vertical-title-text text-caption text-weight-medium text-grey-8">Columnas</div>
+          <q-badge v-if="totalFieldsCount" :label="totalFieldsCount" color="primary" class="q-mt-sm" />
         </div>
-        <div class="fields-scroll-area col overflow-auto q-px-md q-pb-md">
-          <div v-for="(fields, category) in filteredFields" :key="category" class="field-category-box q-mb-sm">
-            <div class="category-header-title row items-center justify-between" @click="toggleCategory(category)">
-              <div class="row items-center">
-                <q-icon :name="expandedCategories[category] ? 'keyboard_arrow_down' : 'keyboard_arrow_right'" size="20px" class="text-grey-7" />
-                <span class="text-weight-bold text-grey-8 text-sm">{{ category }}</span>
+
+        <!-- Sidebar Body (Search + Fields Tree) -->
+        <div v-show="!sidebarCollapsed" class="fields-sidebar-body column col no-wrap">
+          <div class="q-px-md q-pb-sm">
+            <q-input v-model="fieldSearch" dense outlined placeholder="Filtrar campos..." clearable bg-color="white" class="custom-search">
+              <template #prepend><q-icon name="search" size="18px" class="text-grey-6" /></template>
+            </q-input>
+          </div>
+          <div class="fields-scroll-area col overflow-auto q-px-md q-pb-md">
+            <div v-for="(fields, category) in filteredFields" :key="category" class="field-category-box q-mb-sm">
+              <div class="category-header-title row items-center justify-between" @click="toggleCategory(category)">
+                <div class="row items-center">
+                  <q-icon :name="expandedCategories[category] ? 'keyboard_arrow_down' : 'keyboard_arrow_right'" size="20px" class="text-grey-7" />
+                  <span class="text-weight-bold text-grey-8 text-sm">{{ category }}</span>
+                </div>
+                <q-badge :label="fields.length" color="grey-3" text-color="grey-9" class="q-py-xs" />
               </div>
-              <q-badge :label="fields.length" color="grey-3" text-color="grey-9" class="q-py-xs" />
-            </div>
-            <transition name="slide">
-              <div v-if="expandedCategories[category]" class="category-chips-list column q-gutter-xs q-mt-xs">
-                <div
-v-for="field in fields" :key="field.key" class="draggable-field-chip row items-center justify-between"
-                  draggable="true" :title="field.label" @dragstart="onDragStart($event, field)">
-                  <div class="row items-center q-gutter-xs text-xs">
-                    <q-icon
-                      :name="field.numeric ? 'tag' : field.date ? 'event' : 'text_fields'" size="14px"
-                      class="text-primary opacity-8" />
-                    <span class="field-label-text text-weight-medium">{{ field.label }}</span>
-                    <q-badge
-                      v-if="field.multiValue"
-                      color="indigo-1" text-color="indigo-9"
-                      label="Multi" dense class="text-xxs q-px-xs"
-                    >
-                      <q-tooltip>Columna con múltiples valores separados por comas</q-tooltip>
-                    </q-badge>
-                  </div>
-                  <div class="field-action-quick">
-                    <q-btn icon="add" size="6px" round flat color="primary">
-                      <q-menu dense>
-                        <q-list dense style="min-width: 100px">
-                          <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'rows')">
-                            <q-item-section avatar><q-icon name="table_rows" size="14px" /></q-item-section>
-                            <q-item-section class="text-xs">Fila</q-item-section>
-                          </q-item>
-                          <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'columns')">
-                            <q-item-section avatar><q-icon name="view_column" size="14px" /></q-item-section>
-                            <q-item-section class="text-xs">Columna</q-item-section>
-                          </q-item>
-                          <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'values')">
-                            <q-item-section avatar><q-icon name="functions" size="14px" /></q-item-section>
-                            <q-item-section class="text-xs">Valor</q-item-section>
-                          </q-item>
-                          <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'filters')">
-                            <q-item-section avatar><q-icon name="filter_alt" size="14px" /></q-item-section>
-                            <q-item-section class="text-xs">Filtro</q-item-section>
-                          </q-item>
-                        </q-list>
-                      </q-menu>
-                    </q-btn>
+              <transition name="slide">
+                <div v-if="expandedCategories[category]" class="category-chips-list column q-gutter-xs q-mt-xs">
+                  <div
+                    v-for="field in fields" :key="field.key" class="draggable-field-chip row items-center justify-between"
+                    draggable="true" :title="field.label" @dragstart="onDragStart($event, field)">
+                    <div class="row items-center q-gutter-xs text-xs">
+                      <q-icon
+                        :name="field.numeric ? 'tag' : field.date ? 'event' : 'text_fields'" size="14px"
+                        class="text-primary opacity-8" />
+                      <span class="field-label-text text-weight-medium">{{ field.label }}</span>
+                      <q-badge
+                        v-if="field.multiValue"
+                        color="indigo-1" text-color="indigo-9"
+                        label="Multi" dense class="text-xxs q-px-xs"
+                      >
+                        <q-tooltip>Columna con múltiples valores separados por comas</q-tooltip>
+                      </q-badge>
+                    </div>
+                    <div class="field-action-quick">
+                      <q-btn icon="add" size="6px" round flat color="primary">
+                        <q-menu dense>
+                          <q-list dense style="min-width: 100px">
+                            <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'rows')">
+                              <q-item-section avatar><q-icon name="table_rows" size="14px" /></q-item-section>
+                              <q-item-section class="text-xs">Fila</q-item-section>
+                            </q-item>
+                            <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'columns')">
+                              <q-item-section avatar><q-icon name="view_column" size="14px" /></q-item-section>
+                              <q-item-section class="text-xs">Columna</q-item-section>
+                            </q-item>
+                            <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'values')">
+                              <q-item-section avatar><q-icon name="functions" size="14px" /></q-item-section>
+                              <q-item-section class="text-xs">Valor</q-item-section>
+                            </q-item>
+                            <q-item v-close-popup clickable @click="store.addFieldToZone(field, 'filters')">
+                              <q-item-section avatar><q-icon name="filter_alt" size="14px" /></q-item-section>
+                              <q-item-section class="text-xs">Filtro</q-item-section>
+                            </q-item>
+                          </q-list>
+                        </q-menu>
+                      </q-btn>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </transition>
+              </transition>
+            </div>
           </div>
         </div>
       </div>
@@ -774,6 +825,7 @@ v-model="saveVisibility"
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
+import { useQuasar } from 'quasar';
 import { useDynamicQueryStore } from 'stores/dynamic-query-store';
 import PivotTable from './PivotTable.vue';
 import PivotChart from './PivotChart.vue';
@@ -817,6 +869,13 @@ watch(() => props.dataSource, (src) => {
 }, { immediate: true });
 
 // ─── Local state ──────────────────────────────────────────────────────────────
+const $q = useQuasar();
+const sidebarCollapsed = ref($q.screen.lt.md);
+
+watch(() => $q.screen.lt.md, (isMobile) => {
+  sidebarCollapsed.value = isMobile;
+});
+
 const fieldSearch = ref('');
 // Debounced search term, so `filteredFields` (which iterates all fields) doesn't
 // recompute on every keystroke when there are many fields.
@@ -866,6 +925,12 @@ const filteredFields = computed(() => {
     if (filtered.length) result[cat] = filtered;
   }
   return result;
+});
+
+const totalFieldsCount = computed(() => {
+  const fields = filteredFields.value;
+  if (!fields) return 0;
+  return Object.values(fields).reduce((acc, curr) => acc + (curr ? curr.length : 0), 0);
 });
 
 const currentChartSeries = computed(() => {
@@ -1154,16 +1219,51 @@ onMounted(() => {
 
 /* ─── Fields Sidebar ────────────────────────────────────────────── */
 .fields-sidebar {
-  width: 250px;
-  min-width: 250px;
+  width: 260px;
+  min-width: 260px;
   background: white;
   border-right: 1px solid #e2e8f0;
   box-shadow: 1px 0 3px rgba(0, 0, 0, 0.01);
+  transition: width 0.25s ease, min-width 0.25s ease;
+}
+
+.fields-sidebar--collapsed:not(.fields-sidebar--mobile) {
+  width: 48px;
+  min-width: 48px;
+}
+
+.fields-sidebar--collapsed:not(.fields-sidebar--mobile) .panel-header {
+  padding: 8px 4px;
+  justify-content: center;
+}
+
+.sidebar-collapsed-vertical {
+  user-select: none;
+  transition: background-color 0.2s;
+}
+.sidebar-collapsed-vertical:hover {
+  background: #f1f5f9;
+}
+
+.vertical-title-text {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+  letter-spacing: 2px;
+  font-size: 11px;
+}
+
+.fields-sidebar-body {
+  overflow: hidden;
 }
 
 .panel-header {
   color: #1e293b;
   font-size: 14px;
+  transition: background 0.15s;
+}
+.panel-header:hover {
+  background: #f8fafc;
 }
 
 .custom-search :deep(.q-field__control) {
@@ -1381,5 +1481,44 @@ onMounted(() => {
 .ranking-btn-group .q-btn {
   padding: 2px 6px;
   font-size: 11px;
+}
+
+/* ─── Responsive Adjustments (< 1024px) ─────────────────────────── */
+@media (max-width: 1023px) {
+  .dashboard-toolbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .dashboard-content-layout {
+    flex-direction: column !important;
+    overflow-y: auto !important;
+  }
+
+  .fields-sidebar {
+    width: 100% !important;
+    min-width: 100% !important;
+    border-right: none !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+
+  .fields-sidebar-body {
+    max-height: 340px;
+  }
+
+  .fields-scroll-area {
+    max-height: 280px;
+  }
+
+  .center-panel-workspace {
+    width: 100% !important;
+    padding: 8px !important;
+    overflow-y: visible !important;
+  }
+
+  .dropzones-row-container {
+    flex-direction: column;
+  }
 }
 </style>
