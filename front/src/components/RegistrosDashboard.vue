@@ -128,9 +128,6 @@ import {
   exportTableCSV as exportTableCSVShared,
   exportTableJSON as exportTableJSONShared,
   exportTableExcel as exportTableExcelShared,
-  exportChartCSV as exportChartCSVShared,
-  exportChartJSON as exportChartJSONShared,
-  exportChartExcel as exportChartExcelShared,
 } from 'dash-pivot/frontend';
 
 const loading = ref(false);
