@@ -122,8 +122,7 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 import { api } from 'boot/axios';
 import { createDynamicQueryStore } from 'dash-pivot/frontend';
-import PivotTable from 'dash-pivot/frontend';
-import PivotChart from 'dash-pivot/frontend';
+import { PivotTable, PivotChart } from 'dash-pivot/frontend';
 import {
   exportTableCSV as exportTableCSVShared,
   exportTableJSON as exportTableJSONShared,
