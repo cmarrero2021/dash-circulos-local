@@ -14,6 +14,7 @@ process.env.NODE_ENV = process.env.NODE_ENV || 'development';
 require('dotenv').config({ path: `.env.${process.env.NODE_ENV}` });
 const pool = require('../config/db');
 
+
 // ─── Catalogo de campos (mismo contenido que el FIELD_MAP original) ──────────
 // [key, column, label, category, type, multiValue]
 const PRIORIZADOS_FIELDS = [
