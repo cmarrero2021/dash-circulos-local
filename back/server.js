@@ -85,6 +85,7 @@ if (process.env.NODE_ENV !== 'production') {
 // El paquete dash-pivot reemplaza el schema/resolvers GraphQL originales y
 // agrega REST de consultas guardadas (/api/pivot) + admin (/api/pivot/admin).
 const pool = require('./config/db');
+const authMiddleware = require('./middleware/authMiddleware');
 const initPivotIntegration = require('./services/pivotIntegration');
 const pivot = initPivotIntegration({ pool });
 
