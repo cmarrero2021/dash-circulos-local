@@ -81,17 +81,18 @@ if (process.env.NODE_ENV !== 'production') {
   app.use('/api/utility', utilityRoutes); // <-- Añadir
 }
 
-// --- GraphQL Dynamic Queries Endpoint ---
-const { createHandler } = require('graphql-http/lib/use/express');
-const { schema } = require('./graphql/schema');
-const authMiddleware = require('./middleware/authMiddleware');
+// --- GraphQL Dynamic Queries Endpoint (dash-pivot) ---
+// El paquete dash-pivot reemplaza el schema/resolvers GraphQL originales y
+// agrega REST de consultas guardadas (/api/pivot) + admin (/api/pivot/admin).
+const pool = require('./config/db');
+const initPivotIntegration = require('./services/pivotIntegration');
+const pivot = initPivotIntegration({ pool });
 
-app.all(['/graphql', '/api/graphql'], authMiddleware, (req, res, next) => {
-  createHandler({
-    schema,
-    context: () => ({ userId: req.user.id })
-  })(req, res, next);
-});
+app.use('/api/pivot', authMiddleware, pivot.savedQueriesRouter);
+app.use('/api/pivot/admin', authMiddleware, pivot.adminRouter);
+
+pivot.graphql.mountGraphQL(app, { path: '/graphql', requireAuth: authMiddleware });
+pivot.graphql.mountGraphQL(app, { path: '/api/graphql', requireAuth: authMiddleware });
 
 // --- Configuración del Servidor HTTP y WebSocket ---
 const server = http.createServer(app);

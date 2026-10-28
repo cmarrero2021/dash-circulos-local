@@ -121,14 +121,17 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
 import { api } from 'boot/axios';
-import { createDynamicQueryStore } from 'stores/dynamic-query-store';
-import PivotTable from './dashboard/PivotTable.vue';
-import PivotChart from './dashboard/PivotChart.vue';
+import { createDynamicQueryStore } from 'dash-pivot/frontend';
+import PivotTable from 'dash-pivot/frontend';
+import PivotChart from 'dash-pivot/frontend';
 import {
   exportTableCSV as exportTableCSVShared,
   exportTableJSON as exportTableJSONShared,
   exportTableExcel as exportTableExcelShared,
-} from './dashboard/pivotExports';
+  exportChartCSV as exportChartCSVShared,
+  exportChartJSON as exportChartJSONShared,
+  exportChartExcel as exportChartExcelShared,
+} from 'dash-pivot/frontend';
 
 const loading = ref(false);
 const pinnedItems = ref([]);
@@ -176,7 +179,7 @@ async function loadPinned() {
   generation++;
   const gen = generation;
   try {
-    const res = await api.get('/dashboard/saved-queries', {
+    const res = await api.get('/pivot/saved-queries', {
       params: { source: 'registros' }
     });
     const queries = (res.data || []).filter(q => q.pin_table || q.pin_chart);

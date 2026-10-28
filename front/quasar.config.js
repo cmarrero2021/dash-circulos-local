@@ -14,6 +14,7 @@ export default defineConfig((ctx) => {
     // https://v2.quasar.dev/quasar-cli-vite/boot-files
     boot: [
       'axios',
+      'pivot',
       'auth-guard',
       'notify-defaults',
       'ws',
@@ -45,6 +46,9 @@ export default defineConfig((ctx) => {
         browser: ['es2022', 'firefox115', 'chrome115', 'safari14'],
         node: 'node20',
       },
+
+      // Transpilar el paquete del dashboard pivot (contiene .vue sin compilar)
+      transpileDependencies: ['dash-pivot'],
 
       vueRouterMode: 'hash', // available values: 'hash', 'history'
       // vueRouterBase,
