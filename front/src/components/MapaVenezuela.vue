@@ -89,6 +89,17 @@ export default defineComponent({
         const findParticipantesByStateId = (sid) => participantesData.value.find(p => Number(p.state_id) === Number(sid));
         const findPriorizadosByStateId = (sid) => priorizadosData.value.find(p => Number(p.state_id) === Number(sid));
 
+        // Escala graduada de cumplimiento (usada por el tab Seguimiento)
+        const getColor = (p) => {
+            if (p == null || p === undefined || isNaN(p)) return '#808080';
+            const num = Number(p);
+            if (num >= 80) return '#2e7d32';
+            if (num >= 60) return '#c0ca33';
+            if (num >= 40) return '#ffeb3b';
+            if (num >= 20) return '#ff9800';
+            return '#d32f2f';
+        };
+
         const stateStyle = (f) => {
             const sid = f.properties.state_id;
             // Si el usuario no tiene acceso a este estado: estilo gris claro discreto
@@ -102,8 +113,20 @@ export default defineComponent({
                     fillOpacity: 0.25
                 };
             }
-            // Estilo neutro: la información cuantitativa la transmiten los puntos
-            // de dispersión (rombos azules), no la escala graduada del polígono.
+            // Seguimiento mantiene la escala graduada clásica (choropleth)
+            if (props.activeTab === 'seguimiento') {
+                const est = findEstadoById(sid);
+                return {
+                    fillColor: getColor(est ? parseFloat(est.porcentaje) : null),
+                    weight: 2,
+                    opacity: 1,
+                    color: 'white',
+                    dashArray: '3',
+                    fillOpacity: 0.7
+                };
+            }
+            // Círculos: estilo neutro; la información cuantitativa la transmiten
+            // los puntos de dispersión (rombos azules), no el color del polígono.
             return {
                 fillColor: '#fafafa',
                 weight: 1.5,
@@ -473,19 +496,33 @@ export default defineComponent({
             return L.layerGroup(markers);
         };
 
+        // Leyenda dinámica: muestra la escala de cumplimiento sólo en Seguimiento
+        let legendDiv = null;
+        const updateLegend = () => {
+            if (!legendDiv) return;
+            let html = '';
+            if (props.activeTab === 'seguimiento') {
+                html += '<strong>Cumplimiento (%)</strong><br>';
+                [[0, '#d32f2f'], [20, '#ff9800'], [40, '#ffeb3b'], [60, '#c0ca33'], [80, '#2e7d32']].forEach(([g, c]) => {
+                    html += `<i style="background:${c}"></i> ${g}${g === 80 ? '+' : '&ndash;' + (g + 20)}<br>`;
+                });
+            } else {
+                html += '<strong>Certificaciones</strong><br>';
+                html += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="11" height="11" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="#1976d2" stroke="#0d47a1" stroke-width="0.6"/></svg></span> 1 punto por cada 100 certificaciones';
+            }
+            html += '<br><strong>Registros</strong><br>';
+            html += '<i style="background:#9c27b0; border-radius:50%; width:10px; height:10px; margin-top:6px;"></i> 1 punto por cada 1.000 registros';
+            html += '<br><strong>Priorizados</strong><br>';
+            html += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="12" height="12" viewBox="0 0 10 10"><polygon points="5,0 10,10 0,10" fill="#d32f2f" stroke="#b71c1c" stroke-width="0.5"/></svg></span> 1 punto por cada 1.000 priorizados';
+            legendDiv.innerHTML = html;
+        };
+
         const addLegend = () => {
             const legend = L.control({ position: 'bottomleft' });
             legend.onAdd = function () {
                 const div = L.DomUtil.create('div', 'info legend');
-
-                div.innerHTML += '<strong>Certificaciones</strong><br>';
-                div.innerHTML += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="11" height="11" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="#1976d2" stroke="#0d47a1" stroke-width="0.6"/></svg></span> 1 punto por cada 100 certificaciones';
-
-                div.innerHTML += '<br><strong>Registros</strong><br>';
-                div.innerHTML += '<i style="background:#9c27b0; border-radius:50%; width:10px; height:10px; margin-top:6px;"></i> 1 punto por cada 1.000 registros';
-
-                div.innerHTML += '<br><strong>Priorizados</strong><br>';
-                div.innerHTML += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="12" height="12" viewBox="0 0 10 10"><polygon points="5,0 10,10 0,10" fill="#d32f2f" stroke="#b71c1c" stroke-width="0.5"/></svg></span> 1 punto por cada 1.000 priorizados';
+                legendDiv = div;
+                updateLegend();
                 return div;
             };
             legend.addTo(map);
@@ -699,7 +736,18 @@ export default defineComponent({
             // 1. Sincronizar capas visibles
             syncLayersToTab(newTab);
 
-            // 2. Actualizar tooltips y popups de la capa de círculos
+            // 2. Re-aplicar estilos del choropleth (neutro en Círculos,
+            //    escala graduada en Seguimiento)
+            if (estadosLayer) {
+                estadosLayer.eachLayer(layer => {
+                    if (layer.feature) layer.setStyle(stateStyle(layer.feature));
+                });
+            }
+
+            // 3. Actualizar leyenda según el tab
+            updateLegend();
+
+            // 4. Actualizar tooltips y popups de la capa de círculos
             if (!estadosLayer) return;
             estadosLayer.eachLayer(layer => {
                 const feature = layer.feature;
