@@ -67,6 +67,7 @@ export default defineComponent({
         let tileLayer = null;
         let participantesLayer = null;
         let priorizadosLayer = null;
+        let certificacionesLayer = null;
         let baseOutlineLayer = null;
         const selectedState = ref(null);
         const estadosData = ref([]);
@@ -82,16 +83,6 @@ export default defineComponent({
         const isStateAllowed = (sid) => {
             if (isNationalUser()) return true;
             return (authStore.allowedStates || []).includes(Number(sid));
-        };
-
-        const getColor = (p) => {
-            if (p == null || p === undefined || isNaN(p)) return '#808080';
-            const num = Number(p);
-            if (num >= 80) return '#2e7d32';
-            if (num >= 60) return '#c0ca33';
-            if (num >= 40) return '#ffeb3b';
-            if (num >= 20) return '#ff9800';
-            return '#d32f2f';
         };
 
         const findEstadoById = (sid) => estadosData.value.find(e => Number(e.estado_id) === Number(sid));
@@ -111,14 +102,15 @@ export default defineComponent({
                     fillOpacity: 0.25
                 };
             }
-            const est = findEstadoById(sid);
+            // Estilo neutro: la información cuantitativa la transmiten los puntos
+            // de dispersión (rombos azules), no la escala graduada del polígono.
             return {
-                fillColor: getColor(est ? parseFloat(est.porcentaje) : null),
-                weight: 2,
+                fillColor: '#fafafa',
+                weight: 1.5,
                 opacity: 1,
-                color: 'white',
+                color: '#bdbdbd',
                 dashArray: '3',
-                fillOpacity: 0.7
+                fillOpacity: 0.85
             };
         };
 
@@ -446,17 +438,48 @@ export default defineComponent({
             return L.layerGroup(markers);
         };
 
+        // --- Capa de Certificaciones (rombos azules) — tab Círculos ---
+        // Formato distinto a los ya usados: círculos morados (Registros) y
+        // triángulos rojos (Priorizados). Aquí: rombos azules.
+        const diamondIcon = L.divIcon({
+            className: '',
+            html: '<svg width="11" height="11" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="#1976d2" stroke="#0d47a1" stroke-width="0.6" opacity="0.85"/></svg>',
+            iconSize: [11, 11],
+            iconAnchor: [5.5, 5.5],
+        });
+
+        const createCertificacionesLayer = (geojsonData) => {
+            const markers = [];
+
+            geojsonData.features.forEach(feature => {
+                const sid = feature.properties.state_id;
+                if (!isStateAllowed(Number(sid))) return;
+
+                const est = findEstadoById(sid);
+                const certificaciones = est ? Number(est.circulos) : 0;
+
+                if (certificaciones > 0) {
+                    // 1 punto por cada 100 certificaciones (tope de seguridad por rendimiento)
+                    const pointCount = Math.min(Math.max(Math.floor(certificaciones / 100), 1), 300);
+                    const randomPoints = generateRandomPointsInFeature(feature, pointCount);
+
+                    randomPoints.forEach(([lat, lng]) => {
+                        const marker = L.marker([lat, lng], { icon: diamondIcon, interactive: false });
+                        markers.push(marker);
+                    });
+                }
+            });
+
+            return L.layerGroup(markers);
+        };
+
         const addLegend = () => {
             const legend = L.control({ position: 'bottomleft' });
             legend.onAdd = function () {
                 const div = L.DomUtil.create('div', 'info legend');
-                const grades = [0, 20, 40, 60, 80];
-                div.innerHTML = '<strong>Cumplimiento (%)</strong><br>';
 
-                for (let i = 0; i < grades.length; i++) {
-                    div.innerHTML += '<i style="background:' + getColor(grades[i] + 1) + '"></i> ' +
-                        grades[i] + (grades[i + 1] ? '&ndash;' + grades[i + 1] + '<br>' : '+');
-                }
+                div.innerHTML += '<strong>Certificaciones</strong><br>';
+                div.innerHTML += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="11" height="11" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="#1976d2" stroke="#0d47a1" stroke-width="0.6"/></svg></span> 1 punto por cada 100 certificaciones';
 
                 div.innerHTML += '<br><strong>Registros</strong><br>';
                 div.innerHTML += '<i style="background:#9c27b0; border-radius:50%; width:10px; height:10px; margin-top:6px;"></i> 1 punto por cada 1.000 registros';
@@ -529,12 +552,22 @@ export default defineComponent({
                     // No se añade al mapa aquí: syncLayersToTab lo gestionará
                 }
 
+                if (estadosData.value.length > 0) {
+                    certificacionesLayer = createCertificacionesLayer(geojsonData);
+                    // No se añade al mapa aquí: syncLayersToTab lo gestionará
+                }
+
                 // Aplicar visibilidad inicial según el tab activo al montar el mapa
                 syncLayersToTab(props.activeTab);
 
-                const overlayMaps = {
-                    'Círculos': estadosLayer
-                };
+                // El choropleth se volvió neutro: queda SIEMPRE como capa de
+                // interacción (click para filtrar + tooltips), sin toggle.
+                // La capa de datos del tab Círculos ahora son los rombos azules.
+                const overlayMaps = {};
+
+                if (certificacionesLayer) {
+                    overlayMaps['Certificaciones'] = certificacionesLayer;
+                }
 
                 if (participantesLayer) {
                     overlayMaps['Registros'] = participantesLayer;
@@ -633,14 +666,20 @@ export default defineComponent({
         const syncLayersToTab = (tab) => {
             if (!map) return;
 
-            // 'seguimiento' muestra la misma capa choropleth que 'circulos'
+            // 'seguimiento' muestra la misma capa base que 'circulos'
             const showCirculos    = tab === 'circulos' || tab === 'seguimiento';
+            const showCerts       = tab === 'circulos';
             const showRegistros   = tab === 'registros';
             const showPriorizados = tab === 'priorizados';
 
             if (estadosLayer) {
                 if (showCirculos && !map.hasLayer(estadosLayer))       estadosLayer.addTo(map);
                 else if (!showCirculos && map.hasLayer(estadosLayer))  map.removeLayer(estadosLayer);
+            }
+
+            if (certificacionesLayer) {
+                if (showCerts && !map.hasLayer(certificacionesLayer))       certificacionesLayer.addTo(map);
+                else if (!showCerts && map.hasLayer(certificacionesLayer))  map.removeLayer(certificacionesLayer);
             }
 
             if (participantesLayer) {
