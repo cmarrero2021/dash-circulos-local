@@ -102,6 +102,7 @@ const columns = [
     { name: 'parroquia', label: 'Parroquia', field: 'parroquia', align: 'left', sortable: true },
     { name: 'comuna', label: 'Comuna', field: 'comuna', align: 'left', sortable: true },
     { name: 'avance', label: 'Avance', field: 'avance', align: 'right', sortable: true },
+    { name: 'participantes', label: 'Participantes', field: 'participantes', align: 'right', sortable: true, format: v => (v ?? 0).toLocaleString('de-DE') },
 ];
 
 watch(() => dashboardStore.lastUpdateAt, () => {

@@ -250,7 +250,9 @@ exports.getCirclesByStateMunicipios = async (userId, filters = {}) => {
 
     const { whereClause, params } = await buildFilterClause(userId, filters);
     const query = `
-        SELECT estado_id, estado, municipio_id, municipio, COUNT(*) as avance
+        SELECT estado_id, estado, municipio_id, municipio,
+               COUNT(*) as avance,
+               COALESCE(SUM(participantes), 0)::integer AS participantes
         FROM rm_circulos_remoto
         ${whereClause}
         GROUP BY estado_id, estado, municipio_id, municipio
@@ -286,7 +288,7 @@ exports.getCirclesByStateMunicipiosParroquias = async (userId, filters = {}) => 
             ${whereClause}
         ),
         circulos_usuario AS (
-            SELECT id, estado_id, estado, municipio_id, municipio, parroquia_id, parroquia
+            SELECT id, estado_id, estado, municipio_id, municipio, parroquia_id, parroquia, participantes
             FROM rm_circulos_remoto
             ${whereClause}
         ),
@@ -295,7 +297,8 @@ exports.getCirclesByStateMunicipiosParroquias = async (userId, filters = {}) => 
                 p.estado_id, p.estado,
                 p.municipio_id, p.municipio,
                 p.parroquia_id, p.parroquia,
-                COUNT(r.id) AS avance
+                COUNT(r.id) AS avance,
+                COALESCE(SUM(r.participantes), 0)::integer AS participantes
             FROM parroquias_catalogo p
             LEFT JOIN circulos_usuario r
                    ON p.parroquia_id = r.parroquia_id
@@ -310,7 +313,8 @@ exports.getCirclesByStateMunicipiosParroquias = async (userId, filters = {}) => 
                 COALESCE(c.municipio,  'Sin municipio')   AS municipio,
                 c.parroquia_id,
                 COALESCE(c.parroquia,  'Sin clasificar')  AS parroquia,
-                COUNT(c.id) AS avance
+                COUNT(c.id) AS avance,
+                COALESCE(SUM(c.participantes), 0)::integer AS participantes
             FROM circulos_usuario c
             LEFT JOIN parroquias_catalogo p
                    ON c.parroquia_id = p.parroquia_id
@@ -345,7 +349,8 @@ exports.getCirclesByStateMunicipiosParroquiasComunas = async (userId, filters = 
             c.municipio_id, c.municipio, 
             c.parroquia_id, c.parroquia, 
             c.comuna_id, c.comuna, 
-            COUNT(r.id) as avance
+            COUNT(r.id) as avance,
+            COALESCE(SUM(r.participantes), 0)::integer AS participantes
         FROM comunas_filtradas c
         LEFT JOIN rm_circulos_remoto r ON c.comuna_id = r.comuna_id
         GROUP BY c.estado_id, c.estado, c.municipio_id, c.municipio, c.parroquia_id, c.parroquia, c.comuna_id, c.comuna

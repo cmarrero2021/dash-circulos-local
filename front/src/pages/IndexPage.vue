@@ -154,27 +154,6 @@ v-show="!dashboardStore.isLoading" title="CÍRCULOS - Certificados vs Faltante"
                   </q-card>
                 </div>
 
-                <div v-if="!showDonutCharts" class="col-12 col-md-6">
-                  <q-card flat bordered style="min-height: 425px;">
-                    <!-- El spinner ahora se muestra SOBRE el contenido -->
-                    <q-inner-loading :showing="dashboardStore.isLoading">
-                      <q-spinner-dots size="50px" color="primary" />
-                    </q-inner-loading>
-                    <!-- v-show mantiene el componente en el DOM pero oculto -->
-                    <DataVisualizer
-v-show="!dashboardStore.isLoading" title="CÍRCULOS CUMPLIMIENTO vs META"
-                      :data="dashboardStore.circlesByState" type="bar" row-key="estado" :column-map="{
-                        label: 'estado',
-                        value: [
-                          { name: 'Círculos Certificados', key: 'circulos_certificados' },
-                          { name: 'Meta de Círculos', key: 'meta_circulos' }
-                        ]
-                      }" stacked />
-                  </q-card>
-                </div>
-
-
-
                 <!-- Gráfica de Anillo: Participantes (cuando hay filtro de estado) -->
                 <div v-if="showDonutCharts" class="col-12 col-md-6">
                   <q-card flat bordered style="min-height: 425px;">
@@ -190,65 +169,8 @@ v-show="!dashboardStore.isLoading" title="PARTICIPANTES - Certificados vs Faltan
                   </q-card>
                 </div>
 
-                <!-- Nuevo par: Participantes por Estado (Gráfico) -->
-                <div v-if="!showDonutCharts" class="col-12 col-md-6">
-                  <q-card flat bordered style="min-height: 425px;">
-                    <q-inner-loading :showing="dashboardStore.isLoading">
-                      <q-spinner-dots size="50px" color="primary" />
-                    </q-inner-loading>
-                    <DataVisualizer
-v-show="!dashboardStore.isLoading" title="PARTICIPANTES CUMPLIMIENTO vs META"
-                      :data="dashboardStore.circlesByState" type="bar" row-key="estado" :column-map="{
-                        label: 'estado',
-                        value: [
-                          { name: 'Participantes Certificados', key: 'participantes_certificados' },
-                          { name: 'Meta de Participantes', key: 'meta_participantes' }
-                        ]
-                      }" stacked />
-                  </q-card>
-                </div>
+                <!-- Tabla: Círculos por Estado / Municipio -->
 
-                <!-- Nuevo par: Participantes por Estado (Tabla) -->
-                <div class="col-12 col-md-6">
-                  <q-card flat bordered style="min-height: 425px;">
-                    <q-inner-loading :showing="dashboardStore.isLoading">
-                      <q-spinner-dots size="50px" color="primary" />
-                    </q-inner-loading>
-                    <DataVisualizer
-v-show="!dashboardStore.isLoading" title="Participantes por Estado"
-                      :data="dashboardStore.circlesByState" type="table" row-key="estado" :column-map="{
-                        label: 'estado',
-                        labelHeader: 'Estado',
-                        value: [
-                          { name: 'Participantes Certificados', key: 'participantes_certificados' },
-                          { name: 'Meta de Participantes', key: 'meta_participantes' }
-                        ]
-                      }" />
-                  </q-card>
-                </div>
-
-
-
-
-
-                <!-- Indicador: Círculos por Estado (Tabla) -->
-                <div class="col-12 col-md-6">
-                  <q-card flat bordered style="min-height: 425px;">
-                    <q-inner-loading :showing="dashboardStore.isLoading">
-                      <q-spinner-dots size="50px" color="primary" />
-                    </q-inner-loading>
-                    <DataVisualizer
-v-show="!dashboardStore.isLoading" title="Círculos por Estado"
-                      :data="dashboardStore.circlesByState" type="table" row-key="estado" :column-map="{
-                        label: 'estado',
-                        labelHeader: 'Estado',
-                        value: [
-                          { name: 'Círculos Certificados', key: 'circulos_certificados' },
-                          { name: 'Meta de Círculos', key: 'meta_circulos' }
-                        ]
-                      }" />
-                  </q-card>
-                </div>
                 <!-- Tabla: Círculos por Estado / Municipio -->
                 <div class="col-12">
                   <q-card flat bordered style="min-height: 250px;">
@@ -700,16 +622,14 @@ const municipioTableColumns = computed(() => ([
   { name: 'estado', label: 'Estado', field: 'estado', align: 'left' },
   { name: 'municipio', label: 'Municipio', field: 'municipio', align: 'left' },
   { name: 'avance', label: 'Avance', field: 'avance', align: 'right', format: v => formatNumber(v) },
+  { name: 'participantes', label: 'Participantes', field: 'participantes', align: 'right', format: v => formatNumber(v) },
 ]));
 
 const stateIndicatorColumnMap = computed(() => ({
   label: 'estado_nombre',
   labelHeader: 'Estado',
   value: [
-    { name: 'Meta', key: 'meta' },
-    { name: 'Acumulado', key: 'acumulado' },
-    { name: 'Diferencia', key: 'diferencia' },
-    { name: 'Promedio Necesario', key: 'promedio_necesario' },
+    { name: 'Acumulado por Círculos', key: 'acumulado' },
     { name: 'Promedio Diario', key: 'promedio_diario' },
 
     { name: 'Participantes', key: 'participantes' },
@@ -733,7 +653,7 @@ const formatNumber = (value) => {
 
 const exportMunicipios = (format) => {
   const filename = `circulos_municipios_${getTimestamp()}`;
-  const data = municipioTableRows.value.map(r => ({ Estado: r.estado, Municipio: r.municipio, Avance: r.avance }));
+  const data = municipioTableRows.value.map(r => ({ Estado: r.estado, Municipio: r.municipio, Avance: r.avance, Participantes: r.participantes ?? 0 }));
   if (format === 'xlsx') {
     const worksheet = utils.json_to_sheet(data);
     const workbook = utils.book_new();
@@ -884,7 +804,7 @@ const indicators = computed(() => {
     { label: 'Acumulado', value: formatNumber(data.acumulado), icon: 'leaderboard', color: 'green-7' },
     { label: 'Diferencia', value: formatNumber(data.diferencia), icon: 'trending_down', color: 'red-7' },
     // { label: 'Días Faltantes', value: 18, icon: 'calendar_today', color: 'orange-8' },
-    { label: 'Días Faltantes', value: data.dias_faltantes || 0, icon: 'calendar_today', color: 'orange-8' },
+    // { label: 'Días Faltantes', value: data.dias_faltantes || 0, icon: 'calendar_today', color: 'orange-8' },
     // { label: 'Promedio Necesario', value: formatNumber(data.promedio_necesario), icon: 'speed', color: 'purple-8' },
     { label: 'Promedio Diario', value: formatNumber(data.promedio_diario), icon: 'bar_chart', color: 'teal-7' },
     { label: 'Total de Participantes', value: formatNumber(data.participantes), icon: 'groups', color: 'orange' },
