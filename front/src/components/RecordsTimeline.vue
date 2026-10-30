@@ -5,12 +5,12 @@
     <div class="rtl-header row items-center justify-between q-px-md q-py-sm bg-grey-1 border-bottom-dash">
       <div class="row items-center q-gutter-x-sm flex-wrap">
         <q-icon name="timeline" size="20px" color="primary" />
-        <span class="text-subtitle2 text-weight-bold text-grey-8">Línea de Tiempo de Registros</span>
+        <span class="text-subtitle2 text-weight-bold text-grey-8">Línea de Tiempo de {{ nounLabel }}</span>
         <q-badge color="blue-1" text-color="primary" dense class="q-ml-xs">
           {{ periodBadgeLabel }}
         </q-badge>
         <q-badge v-if="rawRows.length" color="grey-3" text-color="grey-8" dense class="q-ml-xs gt-xs">
-          {{ grandTotal.totalFormatted }} registros · {{ rawRows.length }} {{ groupingLabelPlural }}
+          {{ grandTotal.totalFormatted }} {{ nounLower }} · {{ rawRows.length }} {{ groupingLabelPlural }}
         </q-badge>
       </div>
 
@@ -185,7 +185,7 @@
       class="column items-center justify-center q-pa-xl text-grey-5"
     >
       <q-icon name="event_busy" size="52px" class="q-mb-sm" />
-      <div class="text-body2">No se encontraron registros para el período seleccionado</div>
+      <div class="text-body2">No se encontraron {{ nounLower }} para el período seleccionado</div>
       <div class="text-caption q-mt-xs">Intenta cambiar el rango de fechas o la agrupación.</div>
     </div>
 
@@ -206,7 +206,7 @@
         <div class="rtl-card-header row items-center justify-between q-px-sm q-py-xs bg-grey-1 border-bottom">
           <div class="row items-center q-gutter-xs">
             <q-icon name="grid_on" size="14px" color="grey-7" />
-            <span class="text-caption text-weight-bold text-grey-8">Tabla de Registros</span>
+            <span class="text-caption text-weight-bold text-grey-8">Tabla de {{ nounLabel }}</span>
           </div>
 
           <div class="row items-center q-gutter-xs">
@@ -244,7 +244,7 @@
                   class="rtl-th text-right"
                   :style="{ color: seriesColor }"
                 >
-                  Registros
+                  {{ nounLabel }}
                 </th>
                 <th
                   v-if="displayMode !== 'values'"
@@ -399,6 +399,23 @@ Chart.register(
   ChartDataLabels
 );
 
+// ── Props ─────────────────────────────────────────────────────────────────────
+// mode: 'registros' (default, tab Registros) | 'certificaciones' (tab Círculos).
+// Cambia los rótulos y el endpoint; el comportamiento es idéntico.
+const props = defineProps({
+  mode: {
+    type: String,
+    default: 'registros',
+    validator: v => ['registros', 'certificaciones'].includes(v),
+  },
+});
+
+const nounLabel = computed(() => (props.mode === 'certificaciones' ? 'Certificaciones' : 'Registros'));
+const nounLower = computed(() => nounLabel.value.toLowerCase());
+const endpoint = computed(() => (props.mode === 'certificaciones'
+  ? '/dashboard/certificaciones-timeline'
+  : '/dashboard/registros-timeline'));
+
 // ── State ─────────────────────────────────────────────────────────────────────
 const loading = ref(false);
 const rawRows = ref([]);
@@ -498,8 +515,8 @@ const paginatedRows = computed(() => {
 
 const paginationSummary = computed(() => {
   const total = processedRows.value.length;
-  if (!total) return 'Sin registros';
-  if (pageSize.value === null) return `Mostrando todos los ${total} registros`;
+  if (!total) return `Sin ${nounLower.value}`;
+  if (pageSize.value === null) return `Mostrando todos los ${total} ${nounLower.value}`;
   const start = (currentPage.value - 1) * pageSize.value + 1;
   const end = Math.min(start + pageSize.value - 1, total);
   return `Mostrando ${start}-${end} de ${total}`;
@@ -595,7 +612,7 @@ async function fetchData() {
       if (customEndDate.value) params.endDate = customEndDate.value;
     }
 
-    const res = await api.get('/dashboard/registros-timeline', { params });
+    const res = await api.get(endpoint.value, { params });
     rawRows.value = res.data || [];
   } catch (err) {
     console.error('RecordsTimeline: error cargando datos:', err);
@@ -623,7 +640,7 @@ function buildChartData() {
     labels,
     datasets: [
       {
-        label: 'Registros',
+        label: nounLabel.value,
         type: chartType.value,
         data: dataValues,
         borderColor: seriesColor.value,
@@ -664,7 +681,7 @@ function buildChartOptions() {
       legend: { display: false },
       title: {
         display: true,
-        text: `Registros por ${groupingColumnTitle.value} (${periodBadgeLabel.value})`,
+        text: `${nounLabel.value} por ${groupingColumnTitle.value} (${periodBadgeLabel.value})`,
         font: { size: 13, weight: 'bold' },
         color: '#475569',
         padding: { top: 4, bottom: 12 },
@@ -677,7 +694,7 @@ function buildChartOptions() {
         callbacks: {
           label: (ctx) => {
             const raw = ctx.parsed?.y ?? 0;
-            return `Registros: ${fmtPoint(raw)}`;
+            return `${nounLabel.value}: ${fmtPoint(raw)}`;
           },
         },
       },
@@ -750,7 +767,7 @@ watch(pageSize, () => {
 
 // ── Exports ───────────────────────────────────────────────────────────────────
 function exportExcel() {
-  const headers = [groupingColumnTitle.value, 'Registros', '% del Total', 'Acumulado'];
+  const headers = [groupingColumnTitle.value, nounLabel.value, '% del Total', 'Acumulado'];
   const dataRows = processedRows.value.map(r => [
     r.periodo,
     r.total,
@@ -762,11 +779,11 @@ function exportExcel() {
   const ws = utils.aoa_to_sheet([headers, ...dataRows, footerRow]);
   const wb = utils.book_new();
   utils.book_append_sheet(wb, ws, 'Linea_Tiempo');
-  writeFile(wb, `linea_tiempo_registros_${period.value}_${grouping.value}.xlsx`);
+  writeFile(wb, `linea_tiempo_${nounLower.value}_${period.value}_${grouping.value}.xlsx`);
 }
 
 function exportCSV() {
-  const headers = [groupingColumnTitle.value, 'Registros', 'Porcentaje', 'Acumulado'];
+  const headers = [groupingColumnTitle.value, nounLabel.value, 'Porcentaje', 'Acumulado'];
   const dataRows = processedRows.value.map(r => [
     `"${r.periodo}"`,
     r.total,
@@ -780,7 +797,7 @@ function exportCSV() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `linea_tiempo_registros_${period.value}_${grouping.value}.csv`;
+  a.download = `linea_tiempo_${nounLower.value}_${period.value}_${grouping.value}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -797,7 +814,7 @@ function exportJSON() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `linea_tiempo_registros_${period.value}_${grouping.value}.json`;
+  a.download = `linea_tiempo_${nounLower.value}_${period.value}_${grouping.value}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -817,7 +834,7 @@ function exportPNG() {
 
   ctx.font = 'bold 14px sans-serif';
   ctx.fillStyle = '#1e293b';
-  ctx.fillText(`Línea de Tiempo de Registros · ${periodBadgeLabel.value}`, 16, 26);
+  ctx.fillText(`Línea de Tiempo de ${nounLabel.value} · ${periodBadgeLabel.value}`, 16, 26);
 
   ctx.drawImage(canvas, 0, 40);
 

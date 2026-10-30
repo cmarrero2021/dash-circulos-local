@@ -41,6 +41,9 @@ router.get('/registros-piramide', dashboardController.getPyramideEdad);
 // --- Línea de Tiempo de Registros ---
 router.get('/registros-timeline', dashboardController.getRecordsTimeline);
 
+// --- Línea de Tiempo de Certificaciones (círculos) ---
+router.get('/certificaciones-timeline', dashboardController.getCertificacionesTimeline);
+
 // --- Endpoints de Priorizados ---
 router.get('/priorizados', dashboardController.getPriorizados);
 router.get('/priorizados/filter-options', dashboardController.getPriorizadosFilterOptions);

@@ -110,31 +110,10 @@ v-show="!isStateIndicatorsLoading" title="Indicadores por Estado" type="table"
                   </q-card>
                 </div>
 
-                <!-- Indicador: Círculos por Estado (Gráfico) -->
-                <!-- Par inicial: Certificaciones Diarias (Gráfico) -->
-                <div class="col-12 col-md-6">
-                  <q-card flat bordered style="min-height: 425px;">
-                    <q-inner-loading :showing="dashboardStore.isLoading">
-                      <q-spinner-dots size="50px" color="primary" />
-                    </q-inner-loading>
-                    <DataVisualizer
-v-show="!dashboardStore.isLoading" title="CERTIFICACIONES DIARIAS"
-                      :data="dashboardStore.dailyCertifications" type="line" row-key="fecha"
-                      :column-map="{ label: 'fecha', value: 'certificaciones' }" :height="dailyCertificationsHeight" />
-                  </q-card>
-                </div>
-
-                <!-- Par inicial: Certificaciones Diarias (Tabla) -->
-                <div class="col-12 col-md-6">
-                  <q-card flat bordered style="min-height: 425px;">
-                    <q-inner-loading :showing="dashboardStore.isLoading">
-                      <q-spinner-dots size="50px" color="primary" />
-                    </q-inner-loading>
-                    <DataVisualizer
-v-show="!dashboardStore.isLoading" title="Certificaciones Diarias"
-                      :data="dashboardStore.dailyCertifications" type="table" row-key="fecha"
-                      :column-map="{ label: 'fecha', labelHeader: 'Fecha', value: 'certificaciones' }"
-                      :pagination="{ rowsPerPage: 13 }" />
+                <!-- Línea de Tiempo de Certificaciones -->
+                <div class="col-12">
+                  <q-card flat bordered>
+                    <RecordsTimeline mode="certificaciones" />
                   </q-card>
                 </div>
 
@@ -395,7 +374,6 @@ const { indicators: rawIndicators, circlesByState, circlesByMunicipio, stateIndi
 const { registrosIndicadoresNacionales } = storeToRefs(dashboardStore);
 const { isStateIndicatorsLoading } = storeToRefs(dashboardStore);
 
-const dailyCertificationsHeight = ref(425);
 // const circlesByStateHeight = ref(425);
 // const participantsByStateHeight = ref(425);
 const stateIndicatorsHeight = ref(425);
@@ -815,7 +793,6 @@ const indicators = computed(() => {
 onMounted(() => {
   dashboardStore.fetchCirclesByState();
   dashboardStore.fetchIndicators();
-  dashboardStore.fetchDailyCertifications();
   dashboardStore.fetchCirclesByMunicipios();
   dashboardStore.fetchRegistrosIndicadoresNacionales();
   dashboardStore.fetchRegistrosIndicadores();

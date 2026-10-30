@@ -159,6 +159,24 @@ exports.getRecordsTimeline = async (req, res) => {
     }
 };
 
+// ─── Línea de Tiempo de Certificaciones (círculos) ───────────────────────────
+
+exports.getCertificacionesTimeline = async (req, res) => {
+    try {
+        const { period, grouping, startDate, endDate } = req.query;
+        const data = await dashboardService.getCertificacionesTimeline(req.user.id, {
+            period,
+            grouping,
+            startDate,
+            endDate,
+        });
+        res.json(data);
+    } catch (error) {
+        console.error('Error al obtener línea de tiempo de certificaciones:', error.message);
+        res.status(500).send('Error del servidor');
+    }
+};
+
 // ─── CRUD de Consultas Guardadas (REST) ───────────────────────────────────────
 
 exports.listSavedQueries = async (req, res) => {

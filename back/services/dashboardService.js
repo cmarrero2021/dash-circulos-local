@@ -1176,3 +1176,96 @@ exports.getRecordsTimeline = async (userId, options = {}) => {
     await cache.set(cacheKey, rows, 300);
     return rows;
 };
+
+// ─── Línea de Tiempo de Certificaciones (círculos) ───────────────────────────
+// Espejo de getRecordsTimeline: agrupa rm_circulos_remoto por la fecha de
+// certificacion, respetando los permisos geográficos de círculos.
+exports.getCertificacionesTimeline = async (userId, options = {}) => {
+    const period = ['current_week', 'current_month', 'current_year', 'custom'].includes(options.period)
+        ? options.period
+        : 'current_month';
+
+    const grouping = ['year', 'month', 'week', 'day'].includes(options.grouping)
+        ? options.grouping
+        : 'day';
+
+    const startDate = options.startDate && /^\d{4}-\d{2}-\d{2}$/.test(options.startDate) ? options.startDate : null;
+    const endDate = options.endDate && /^\d{4}-\d{2}-\d{2}$/.test(options.endDate) ? options.endDate : null;
+
+    const cacheKey = `dashboard:certs-timeline:${userId}:${period}:${grouping}:${startDate || ''}:${endDate || ''}`;
+    const cached = await cache.get(cacheKey);
+    if (cached) return cached;
+
+    // Permisos geográficos de círculos (mismos que el resto del tab Círculos)
+    const { whereClause: geoWhere, params: geoParams } = await buildFilterClause(userId, {});
+
+    // Construcción de condiciones de fecha (sobre certificacion)
+    const dateConditions = ['certificacion IS NOT NULL'];
+    const queryParams = [...geoParams];
+    // buildFilterClause numera sus parámetros desde $1; continuamos desde el siguiente
+    let paramIndex = geoParams.length + 1;
+
+    if (period === 'current_week') {
+        // Semana actual de Domingo a Sábado
+        dateConditions.push(`certificacion >= (CURRENT_DATE - (EXTRACT(DOW FROM CURRENT_DATE)::int * INTERVAL '1 day'))::date`);
+        dateConditions.push(`certificacion < ((CURRENT_DATE - (EXTRACT(DOW FROM CURRENT_DATE)::int * INTERVAL '1 day'))::date + INTERVAL '7 days')::date`);
+    } else if (period === 'current_month') {
+        dateConditions.push(`certificacion >= DATE_TRUNC('month', CURRENT_DATE)::date`);
+        dateConditions.push(`certificacion < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::date`);
+    } else if (period === 'current_year') {
+        dateConditions.push(`certificacion >= DATE_TRUNC('year', CURRENT_DATE)::date`);
+        dateConditions.push(`certificacion < (DATE_TRUNC('year', CURRENT_DATE) + INTERVAL '1 year')::date`);
+    } else if (period === 'custom') {
+        if (startDate) {
+            dateConditions.push(`certificacion >= $${paramIndex++}::date`);
+            queryParams.push(startDate);
+        }
+        if (endDate) {
+            dateConditions.push(`certificacion < ($${paramIndex++}::date + INTERVAL '1 day')`);
+            queryParams.push(endDate);
+        }
+    }
+
+    const baseDateCond = dateConditions.join(' AND ');
+
+    let whereClause;
+    if (!geoWhere) {
+        whereClause = `WHERE ${baseDateCond}`;
+    } else {
+        const geoCondition = geoWhere.replace(/^\s*WHERE\s+/i, '');
+        whereClause = `WHERE ${baseDateCond} AND (${geoCondition})`;
+    }
+
+    // Expresiones de agrupación
+    let selectPeriodo = "TO_CHAR(certificacion, 'YYYY-MM-DD')";
+    let selectOrden = "DATE_TRUNC('day', certificacion)::date";
+
+    if (grouping === 'year') {
+        selectPeriodo = "TO_CHAR(certificacion, 'YYYY')";
+        selectOrden = "DATE_TRUNC('year', certificacion)::date";
+    } else if (grouping === 'month') {
+        selectPeriodo = "TO_CHAR(certificacion, 'YYYY-MM')";
+        selectOrden = "DATE_TRUNC('month', certificacion)::date";
+    } else if (grouping === 'week') {
+        selectPeriodo = `TO_CHAR((DATE_TRUNC('day', certificacion) - (EXTRACT(DOW FROM certificacion)::int * INTERVAL '1 day'))::date, 'DD/MM/YYYY')
+                         || ' al ' ||
+                         TO_CHAR(((DATE_TRUNC('day', certificacion) - (EXTRACT(DOW FROM certificacion)::int * INTERVAL '1 day'))::date + INTERVAL '6 days')::date, 'DD/MM/YYYY')`;
+        selectOrden = "(DATE_TRUNC('day', certificacion) - (EXTRACT(DOW FROM certificacion)::int * INTERVAL '1 day'))::date";
+    }
+
+    const query = `
+        SELECT
+            ${selectPeriodo} AS periodo,
+            ${selectOrden} AS orden,
+            COUNT(*)::integer AS total
+        FROM rm_circulos_remoto
+        ${whereClause}
+        GROUP BY periodo, orden
+        ORDER BY orden ASC
+    `;
+
+    const { rows } = await pool.query(query, queryParams);
+    // Cachear 5 minutos
+    await cache.set(cacheKey, rows, 300);
+    return rows;
+};
