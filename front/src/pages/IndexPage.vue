@@ -800,7 +800,7 @@ const indicators = computed(() => {
 
 
   return [
-    { label: 'Acumulado por Círculos', value: formatNumber(data.acumulado), icon: 'leaderboard', color: 'green-7' },
+    { label: 'Círculos', value: formatNumber(data.acumulado), icon: 'leaderboard', color: 'green-7' },
     // { label: 'Días Faltantes', value: 18, icon: 'calendar_today', color: 'orange-8' },
     // { label: 'Días Faltantes', value: data.dias_faltantes || 0, icon: 'calendar_today', color: 'orange-8' },
     // { label: 'Promedio Necesario', value: formatNumber(data.promedio_necesario), icon: 'speed', color: 'purple-8' },
