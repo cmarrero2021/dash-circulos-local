@@ -94,7 +94,7 @@ const columns = [
     { name: 'estado', label: 'Estado', field: 'estado', align: 'left', sortable: true },
     { name: 'municipio', label: 'Municipio', field: 'municipio', align: 'left', sortable: true },
     { name: 'parroquia', label: 'Parroquia', field: 'parroquia', align: 'left', sortable: true },
-    { name: 'avance', label: 'Avance', field: 'avance', align: 'right', sortable: true },
+    { name: 'avance', label: 'Círculos', field: 'avance', align: 'right', sortable: true },
     { name: 'participantes', label: 'Participantes', field: 'participantes', align: 'right', sortable: true, format: v => (v ?? 0).toLocaleString('de-DE') },
 ];
 

@@ -621,7 +621,7 @@ const municipioTableRows = computed(() => {
 const municipioTableColumns = computed(() => ([
   { name: 'estado', label: 'Estado', field: 'estado', align: 'left' },
   { name: 'municipio', label: 'Municipio', field: 'municipio', align: 'left' },
-  { name: 'avance', label: 'Avance', field: 'avance', align: 'right', format: v => formatNumber(v) },
+  { name: 'avance', label: 'Círculos', field: 'avance', align: 'right', format: v => formatNumber(v) },
   { name: 'participantes', label: 'Participantes', field: 'participantes', align: 'right', format: v => formatNumber(v) },
 ]));
 
@@ -629,7 +629,7 @@ const stateIndicatorColumnMap = computed(() => ({
   label: 'estado_nombre',
   labelHeader: 'Estado',
   value: [
-    { name: 'Acumulado por Círculos', key: 'acumulado' },
+    { name: 'Círculos', key: 'acumulado' },
     { name: 'Promedio Diario', key: 'promedio_diario' },
 
     { name: 'Participantes', key: 'participantes' },
@@ -800,9 +800,7 @@ const indicators = computed(() => {
 
 
   return [
-    { label: 'Meta', value: formatNumber(data.meta), icon: 'flag', color: 'blue-grey-8' },
-    { label: 'Acumulado', value: formatNumber(data.acumulado), icon: 'leaderboard', color: 'green-7' },
-    { label: 'Diferencia', value: formatNumber(data.diferencia), icon: 'trending_down', color: 'red-7' },
+    { label: 'Acumulado por Círculos', value: formatNumber(data.acumulado), icon: 'leaderboard', color: 'green-7' },
     // { label: 'Días Faltantes', value: 18, icon: 'calendar_today', color: 'orange-8' },
     // { label: 'Días Faltantes', value: data.dias_faltantes || 0, icon: 'calendar_today', color: 'orange-8' },
     // { label: 'Promedio Necesario', value: formatNumber(data.promedio_necesario), icon: 'speed', color: 'purple-8' },
