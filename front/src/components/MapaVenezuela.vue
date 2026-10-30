@@ -158,6 +158,12 @@ export default defineComponent({
                     stateId: Number(sid),
                     stateName: prioData ? prioData.estado : nom
                 });
+            } else if (props.activeTab === 'seguimiento') {
+                // Seguimiento tiene su propio filtro gestionado por IndexPage
+                emit('filter-priorizados', {
+                    stateId: Number(sid),
+                    stateName: prioData ? prioData.estado : nom
+                });
             } else {
                 dashboardStore.setManualStateFilter(Number(sid));
             }
@@ -167,7 +173,7 @@ export default defineComponent({
         const clearStateFilter = () => {
             if (map) map.closePopup();
             selectedState.value = null;
-            if (props.activeTab === 'priorizados') {
+            if (props.activeTab === 'priorizados' || props.activeTab === 'seguimiento') {
                 emit('clear-priorizados-filter');
             } else {
                 dashboardStore.clearManualStateFilter();
@@ -627,8 +633,8 @@ export default defineComponent({
         const syncLayersToTab = (tab) => {
             if (!map) return;
 
-            // Determina qué capa debe estar activa para cada tab
-            const showCirculos    = tab === 'circulos';
+            // 'seguimiento' muestra la misma capa choropleth que 'circulos'
+            const showCirculos    = tab === 'circulos' || tab === 'seguimiento';
             const showRegistros   = tab === 'registros';
             const showPriorizados = tab === 'priorizados';
 

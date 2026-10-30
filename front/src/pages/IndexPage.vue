@@ -61,6 +61,7 @@ v-model="tab" class="text-grey-8 bg-grey-1" active-color="primary" active-bg-col
             <q-tab name="circulos" icon="trip_origin" label="Círculos" class="q-py-md" />
             <q-tab name="registros" icon="how_to_reg" label="Registros" class="q-py-md" />
             <q-tab name="priorizados" icon="priority_high" label="Priorizados" class="q-py-md" />
+            <q-tab v-if="isAdmin" name="seguimiento" icon="track_changes" label="Seguimiento" class="q-py-md" />
           </q-tabs>
           <q-separator />
 
@@ -430,6 +431,11 @@ v-model:pagination="municipioPagination" :rows="municipioTableRows"
                 />
               </div>
             </q-tab-panel>
+
+            <!-- Tab Seguimiento: solo visible para Administrador -->
+            <q-tab-panel v-if="isAdmin" name="seguimiento" class="q-pa-none">
+              <SeguimientoTab :manual-state-filter="seguimientoMapFilter" />
+            </q-tab-panel>
           </q-tab-panels>
         </q-card>
       </div>
@@ -451,6 +457,7 @@ import RegistrosDashboard from 'components/RegistrosDashboard.vue';
 import RecordsTimeline from 'components/RecordsTimeline.vue';
 import PopulationPyramid from 'components/PopulationPyramid.vue';
 import PriorizadosTable from 'components/PriorizadosTable.vue';
+import SeguimientoTab from 'components/SeguimientoTab.vue';
 import { DynamicQueryPanel, createDynamicQueryStore } from 'dash-pivot/frontend';
 import { utils, writeFile } from 'xlsx';
 import { exportFile, Notify } from 'quasar';
@@ -474,6 +481,9 @@ const tab = ref('circulos');
 const priorizadosTableRef = ref(null);
 const registrosDashboardRef = ref(null);
 
+// Filtro del mapa propio para el tab Seguimiento (independiente del tab Círculos)
+const seguimientoMapFilter = ref(null);
+
 // Stores aislados para el Generador Dinámico de cada tab. Cada uno apunta a su
 // propia fuente de datos (vpriorizados en Priorizados, rm_data_registros en
 // Registros) y mantiene su configuración sin pisarse entre sí.
@@ -486,13 +496,21 @@ function onPinsUpdated() {
   registrosDashboardRef.value?.loadPinned();
 }
 
-// --- Handlers para eventos del mapa cuando el tab activo es priorizados ---
-const onMapFilterPriorizados = ({ stateName }) => {
-  priorizadosTableRef.value?.setStateFilter(stateName);
+// --- Handlers para eventos del mapa según el tab activo ---
+const onMapFilterPriorizados = ({ stateName, stateId }) => {
+  if (tab.value === 'priorizados') {
+    priorizadosTableRef.value?.setStateFilter(stateName);
+  } else if (tab.value === 'seguimiento') {
+    seguimientoMapFilter.value = stateId ?? null;
+  }
 };
 
 const onMapClearPriorizadosFilter = () => {
-  priorizadosTableRef.value?.clearStateFilter();
+  if (tab.value === 'priorizados') {
+    priorizadosTableRef.value?.clearStateFilter();
+  } else if (tab.value === 'seguimiento') {
+    seguimientoMapFilter.value = null;
+  }
 };
 
 
