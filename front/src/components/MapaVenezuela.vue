@@ -113,27 +113,16 @@ export default defineComponent({
                     fillOpacity: 0.25
                 };
             }
-            // Seguimiento mantiene la escala graduada clásica (choropleth)
-            if (props.activeTab === 'seguimiento') {
-                const est = findEstadoById(sid);
-                return {
-                    fillColor: getColor(est ? parseFloat(est.porcentaje) : null),
-                    weight: 2,
-                    opacity: 1,
-                    color: 'white',
-                    dashArray: '3',
-                    fillOpacity: 0.7
-                };
-            }
-            // Círculos: estilo neutro; la información cuantitativa la transmiten
-            // los puntos de dispersión (rombos azules), no el color del polígono.
+            // Cumplimiento círculos: escala graduada de porcentaje siempre que
+            // la capa esté visible (independientemente del tab activo).
+            const est = findEstadoById(sid);
             return {
-                fillColor: '#fafafa',
-                weight: 1.5,
+                fillColor: getColor(est ? parseFloat(est.porcentaje) : null),
+                weight: 2,
                 opacity: 1,
-                color: '#bdbdbd',
+                color: 'white',
                 dashArray: '3',
-                fillOpacity: 0.85
+                fillOpacity: 0.7
             };
         };
 
@@ -498,22 +487,42 @@ export default defineComponent({
 
         // Leyenda dinámica: muestra la escala de cumplimiento sólo en Seguimiento
         let legendDiv = null;
+        const visibleDataLayers = () => {
+            const layers = [];
+            if (estadosLayer && map.hasLayer(estadosLayer)) layers.push('Cumplimiento círculos');
+            if (certificacionesLayer && map.hasLayer(certificacionesLayer)) layers.push('Certificaciones');
+            if (participantesLayer && map.hasLayer(participantesLayer)) layers.push('Registros');
+            if (priorizadosLayer && map.hasLayer(priorizadosLayer)) layers.push('Priorizados');
+            return layers;
+        };
         const updateLegend = () => {
-            if (!legendDiv) return;
-            let html = '';
-            if (props.activeTab === 'seguimiento') {
-                html += '<strong>Cumplimiento (%)</strong><br>';
-                [[0, '#d32f2f'], [20, '#ff9800'], [40, '#ffeb3b'], [60, '#c0ca33'], [80, '#2e7d32']].forEach(([g, c]) => {
-                    html += `<i style="background:${c}"></i> ${g}${g === 80 ? '+' : '&ndash;' + (g + 20)}<br>`;
-                });
-            } else {
-                html += '<strong>Certificaciones</strong><br>';
-                html += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="11" height="11" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="#1976d2" stroke="#0d47a1" stroke-width="0.6"/></svg></span> 1 punto por cada 100 certificaciones';
+            if (!legendDiv || !map) return;
+            const visible = visibleDataLayers();
+            // Si no hay ninguna capa de datos visible, ocultar el cuadro de leyenda por completo
+            if (visible.length === 0) {
+                legendDiv.style.display = 'none';
+                legendDiv.innerHTML = '';
+                return;
             }
-            html += '<br><strong>Registros</strong><br>';
-            html += '<i style="background:#9c27b0; border-radius:50%; width:10px; height:10px; margin-top:6px;"></i> 1 punto por cada 1.000 registros';
-            html += '<br><strong>Priorizados</strong><br>';
-            html += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="12" height="12" viewBox="0 0 10 10"><polygon points="5,0 10,10 0,10" fill="#d32f2f" stroke="#b71c1c" stroke-width="0.5"/></svg></span> 1 punto por cada 1.000 priorizados';
+            legendDiv.style.display = '';
+            let html = '';
+            visible.forEach((name) => {
+                if (name === 'Cumplimiento círculos') {
+                    html += '<strong>Cumplimiento (%)</strong><br>';
+                    [[0, '#d32f2f'], [20, '#ff9800'], [40, '#ffeb3b'], [60, '#c0ca33'], [80, '#2e7d32']].forEach(([g, c]) => {
+                        html += `<i style="background:${c}"></i> ${g}${g === 80 ? '+' : '&ndash;' + (g + 20)}<br>`;
+                    });
+                } else if (name === 'Certificaciones') {
+                    html += '<strong>Certificaciones</strong><br>';
+                    html += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="11" height="11" viewBox="0 0 10 10"><polygon points="5,0 10,5 5,10 0,5" fill="#1976d2" stroke="#0d47a1" stroke-width="0.6"/></svg></span> 1 punto por cada 100 certificaciones<br>';
+                } else if (name === 'Registros') {
+                    html += '<strong>Registros</strong><br>';
+                    html += '<i style="background:#9c27b0; border-radius:50%; width:10px; height:10px; margin-top:6px;"></i> 1 punto por cada 1.000 registros<br>';
+                } else if (name === 'Priorizados') {
+                    html += '<strong>Priorizados</strong><br>';
+                    html += '<span style="display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:middle;"><svg width="12" height="12" viewBox="0 0 10 10"><polygon points="5,0 10,10 0,10" fill="#d32f2f" stroke="#b71c1c" stroke-width="0.5"/></svg></span> 1 punto por cada 1.000 priorizados<br>';
+                }
+            });
             legendDiv.innerHTML = html;
         };
 
@@ -597,9 +606,11 @@ export default defineComponent({
                 // Aplicar visibilidad inicial según el tab activo al montar el mapa
                 syncLayersToTab(props.activeTab);
 
-                // El choropleth se volvió neutro: queda SIEMPRE como capa de
-                // interacción (click para filtrar + tooltips), sin toggle.
-                // La capa de datos del tab Círculos ahora son los rombos azules.
+                // El choropleth de estados (estadosLayer) es ahora una capa de
+                // datos toggleable desde el control de capas, al igual que
+                // Certificaciones / Registros / Priorizados. syncLayersToTab
+                // solo fija la visibilidad inicial según el tab; el usuario
+                // puede activar/desactivarla manualmente en cualquier momento.
                 const overlayMaps = {};
 
                 if (certificacionesLayer) {
@@ -614,7 +625,15 @@ export default defineComponent({
                     overlayMaps['Priorizados'] = priorizadosLayer;
                 }
 
+                if (estadosLayer) {
+                    overlayMaps['Cumplimiento círculos'] = estadosLayer;
+                }
+
                 L.control.layers(null, overlayMaps, { position: 'topright', collapsed: false }).addTo(map);
+
+                // Refrescar la leyenda cuando el usuario active/desactive capas
+                // desde el control de capas (layeradd/layerremove)
+                map.on('layeradd layerremove', updateLegend);
             } catch (e) {
                 console.error('[Mapa] Error GeoJSON:', e);
             }
@@ -698,20 +717,24 @@ export default defineComponent({
         };
 
         // --- Sincroniza visibilidad de capas según el tab activo ---
-        // Al cambiar de tab, activa sólo la capa correspondiente (las demás se desactivan).
-        // Después el usuario puede activar capas adicionales manualmente desde el control.
+        // Al cambiar de tab, activa sólo la capa de datos correspondiente
+        // (las demás se desactivan). estadosLayer (choropleth) también se
+        // sincroniza aquí como visibilidad inicial, pero permanece toggleable
+        // desde el control de capas, al igual que el resto.
         const syncLayersToTab = (tab) => {
             if (!map) return;
 
-            // 'seguimiento' muestra la misma capa base que 'circulos'
-            const showCirculos    = tab === 'circulos' || tab === 'seguimiento';
+            // 'seguimiento' activa el choropleth de cumplimiento; 'circulos'
+            // activa solo los rombos azules (Certificaciones). estadosLayer
+            // permanece toggleable desde el control de capas en cualquier tab.
             const showCerts       = tab === 'circulos';
             const showRegistros   = tab === 'registros';
             const showPriorizados = tab === 'priorizados';
+            const showCumplimiento= tab === 'seguimiento';
 
             if (estadosLayer) {
-                if (showCirculos && !map.hasLayer(estadosLayer))       estadosLayer.addTo(map);
-                else if (!showCirculos && map.hasLayer(estadosLayer))  map.removeLayer(estadosLayer);
+                if (showCumplimiento && !map.hasLayer(estadosLayer))       estadosLayer.addTo(map);
+                else if (!showCumplimiento && map.hasLayer(estadosLayer))  map.removeLayer(estadosLayer);
             }
 
             if (certificacionesLayer) {
@@ -736,8 +759,8 @@ export default defineComponent({
             // 1. Sincronizar capas visibles
             syncLayersToTab(newTab);
 
-            // 2. Re-aplicar estilos del choropleth (neutro en Círculos,
-            //    escala graduada en Seguimiento)
+            // 2. Re-aplicar estilos del choropleth (escala graduada de
+            //    cumplimiento) sobre la capa de estados
             if (estadosLayer) {
                 estadosLayer.eachLayer(layer => {
                     if (layer.feature) layer.setStyle(stateStyle(layer.feature));
