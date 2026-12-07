@@ -7,8 +7,9 @@ let previousStateData = null; // Guardar estado anterior para detectar cambios
 
 /**
  * La función principal que realiza el trabajo pesado.
- * Obtiene todos los datos, los agrega y actualiza el caché.
- * Detecta cambios puntuales y emite eventos granulares.
+ * Obtiene datos agregados de la BD (aprovechando el motor SQL en vez de traer
+ * millones de filas a memoria de Node) y actualiza el caché con TTL para evitar
+ * claves huérfanas permanentes.
  */
 async function refreshDashboardCache() {
   if (isRefreshing) {
@@ -18,28 +19,43 @@ async function refreshDashboardCache() {
   // Starting dashboard cache refresh
   isRefreshing = true;
 
+  // TTL para las claves del worker (evita claves permanentes sin expiración)
+  const WORKER_TTL = 300; // 5 minutos
+
   try {
-    // 1. Obtener TODOS los datos crudos (la única consulta lenta)
-    // NOTA: Para 100,000 registros, esto puede consumir memoria.
-    // Una optimización avanzada sería usar cursores y procesar en streams.
-    const rawDataResult = await pool.query('SELECT estado, municipio, id FROM rm_circulos_remoto');
-    const rawData = rawDataResult.rows;
+    // 1. Agregaciones en SQL (una sola consulta por dimensión, sin traer
+    //    millones de filas a memoria de Node). Esto reduce drásticamente el uso
+    //    de memoria y el tiempo de respuesta del refresco.
+    const [stateResult, municipalityResult, totalResult] = await Promise.all([
+      pool.query(`
+        SELECT estado, COUNT(*)::integer AS total
+        FROM rm_circulos_remoto
+        GROUP BY estado
+        ORDER BY estado
+      `),
+      pool.query(`
+        SELECT estado, municipio, COUNT(*)::integer AS total
+        FROM rm_circulos_remoto
+        GROUP BY estado, municipio
+        ORDER BY estado, municipio
+      `),
+      pool.query('SELECT COUNT(*)::integer AS total FROM rm_circulos_remoto'),
+    ]);
 
-    // 2. Realizar todas las agregaciones en memoria (esto es ultra rápido)
-    const circulosPorEstado = rawData.reduce((acc, row) => {
-      acc[row.estado] = (acc[row.estado] || 0) + 1;
-      return acc;
-    }, {});
+    const circulosPorEstado = {};
+    for (const row of stateResult.rows) {
+      circulosPorEstado[row.estado] = Number(row.total);
+    }
 
-    const circulosPorMunicipio = rawData.reduce((acc, row) => {
-        const key = `${row.estado}|${row.municipio}`;
-        acc[key] = (acc[key] || 0) + 1;
-        return acc;
-    }, {});
-    
-    const totalCirculos = rawData.length;
+    const circulosPorMunicipio = {};
+    for (const row of municipalityResult.rows) {
+      const key = `${row.estado}|${row.municipio}`;
+      circulosPorMunicipio[key] = Number(row.total);
+    }
 
-    // 3. Detectar cambios puntuales comparando con estado anterior
+    const totalCirculos = Number(totalResult.rows[0]?.total || 0);
+
+    // 2. Detectar cambios puntuales comparando con estado anterior
     if (previousStateData) {
       const changedStates = [];
       for (const estado in circulosPorEstado) {
@@ -47,7 +63,7 @@ async function refreshDashboardCache() {
           changedStates.push({
             estado,
             newValue: circulosPorEstado[estado],
-            oldValue: previousStateData[estado] || 0
+            oldValue: previousStateData[estado] || 0,
           });
         }
       }
@@ -57,24 +73,22 @@ async function refreshDashboardCache() {
           event: 'state_updated',
           payload: {
             estado: change.estado,
-            circulos_certificados: change.newValue
-          }
+            circulos_certificados: change.newValue,
+          },
         });
       });
     }
 
-    // 4. Sobrescribir los datos en el caché (migrado a nueva API async)
+    // 3. Sobrescribir los datos en el caché con TTL (evita claves permanentes)
     await Promise.all([
-      cache.set('dashboard:by-state', circulosPorEstado),
-      cache.set('dashboard:by-municipality', circulosPorMunicipio),
-      cache.set('dashboard:total', totalCirculos),
+      cache.set('dashboard:by-state', circulosPorEstado, WORKER_TTL),
+      cache.set('dashboard:by-municipality', circulosPorMunicipio, WORKER_TTL),
+      cache.set('dashboard:total', totalCirculos, WORKER_TTL),
     ]);
 
     previousStateData = { ...circulosPorEstado }; // Guardar para próxima comparación
 
-  // Cache updated successfully
-
-    // 5. Notificar al frontend que los datos están listos
+    // 4. Notificar al frontend que los datos están listos
     websocketService.broadcast({ event: 'data_updated' });
 
   } catch (error) {

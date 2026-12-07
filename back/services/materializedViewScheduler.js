@@ -1,6 +1,10 @@
 const cron = require('node-cron');
 const pool = require('../config/db');
 
+// Semáforo para evitar refrescos concurrentes de vistas materializadas
+// (crítico cuando las vistas manejan millones de registros).
+let isRefreshingViews = false;
+
 // Lista de vistas materializadas a actualizar
 const MATERIALIZED_VIEWS = [
     'public.vregistros_estados',
@@ -43,37 +47,48 @@ async function refreshSingleView(viewName) {
  * Actualiza todas las vistas materializadas de manera concurrente
  */
 async function refreshMaterializedViews() {
+    if (isRefreshingViews) {
+        // Refresh already in progress; skipping to avoid concurrent refreshes
+        // on large materialized views (2.6M+ rows).
+        return;
+    }
+    isRefreshingViews = true;
+
     const globalStartTime = Date.now();
-    console.log(`[${new Date().toISOString()}] ========================================`);
-    console.log(`[${new Date().toISOString()}] Iniciando actualización de ${MATERIALIZED_VIEWS.length} vistas materializadas`);
+    try {
+        console.log(`[${new Date().toISOString()}] ========================================`);
+        console.log(`[${new Date().toISOString()}] Iniciando actualización de ${MATERIALIZED_VIEWS.length} vistas materializadas`);
 
-    // Ejecutar todas las actualizaciones en paralelo
-    const results = await Promise.allSettled(
-        MATERIALIZED_VIEWS.map(viewName => refreshSingleView(viewName))
-    );
+        // Ejecutar todas las actualizaciones en paralelo
+        const results = await Promise.allSettled(
+            MATERIALIZED_VIEWS.map(viewName => refreshSingleView(viewName))
+        );
 
-    // Recopilar resultados
-    const globalDuration = Date.now() - globalStartTime;
-    let successCount = 0;
-    let failCount = 0;
+        // Recopilar resultados
+        const globalDuration = Date.now() - globalStartTime;
+        let successCount = 0;
+        let failCount = 0;
 
-    results.forEach((result, index) => {
-        if (result.status === 'fulfilled' && result.value.success) {
-            successCount++;
-        } else {
-            failCount++;
-        }
-    });
+        results.forEach((result, index) => {
+            if (result.status === 'fulfilled' && result.value.success) {
+                successCount++;
+            } else {
+                failCount++;
+            }
+        });
 
-    console.log(`[${new Date().toISOString()}] ========================================`);
-    console.log(`[${new Date().toISOString()}] Resumen de actualización:`);
-    console.log(`  - Total de vistas: ${MATERIALIZED_VIEWS.length}`);
-    console.log(`  - Exitosas: ${successCount}`);
-    console.log(`  - Fallidas: ${failCount}`);
-    console.log(`  - Tiempo total: ${globalDuration}ms`);
-    console.log(`[${new Date().toISOString()}] ========================================`);
+        console.log(`[${new Date().toISOString()}] ========================================`);
+        console.log(`[${new Date().toISOString()}] Resumen de actualización:`);
+        console.log(`  - Total de vistas: ${MATERIALIZED_VIEWS.length}`);
+        console.log(`  - Exitosas: ${successCount}`);
+        console.log(`  - Fallidas: ${failCount}`);
+        console.log(`  - Tiempo total: ${globalDuration}ms`);
+        console.log(`[${new Date().toISOString()}] ========================================`);
 
-    return results;
+        return results;
+    } finally {
+        isRefreshingViews = false;
+    }
 }
 
 /**

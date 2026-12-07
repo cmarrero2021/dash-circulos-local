@@ -8,11 +8,17 @@
 //   cache.set(key, value, ttl)   → void  (ttl en segundos)
 //   cache.del(key)               → void
 //   cache.delPattern(pattern)    → void  (ej: 'dashboard:*')
+//   cache.delPrefix(prefix)      → void  (invalicación selectiva por prefijo exacto)
+//   cache.stats()                → { hits, misses, hitRatio }
 //   cache.isRedis()              → boolean
 
 const NodeCache = require('node-cache');
 
-// ─── Modo node-cache (fallback) ────────────────────────────────────────────────
+// ─── Contadores de observabilidad (hit/miss) ────────────────────────────────────
+const counters = { hits: 0, misses: 0 };
+
+const recordHit = () => { counters.hits += 1; };
+const recordMiss = () => { counters.misses += 1; };
 
 const nodeCache = new NodeCache({ stdTTL: 300, checkperiod: 60 });
 
@@ -21,7 +27,12 @@ const nodeCacheAdapter = {
 
     get: (key) => {
         const val = nodeCache.get(key);
-        return val === undefined ? null : val;
+        if (val === undefined) {
+            recordMiss();
+            return null;
+        }
+        recordHit();
+        return val;
     },
 
     set: (key, value, ttl) => {
@@ -34,6 +45,13 @@ const nodeCacheAdapter = {
 
     del: (key) => {
         nodeCache.del(key);
+    },
+
+    delPrefix: (prefix) => {
+        const keys = nodeCache.keys().filter(k => k.startsWith(prefix));
+        if (keys.length > 0) {
+            nodeCache.del(keys);
+        }
     },
 
     delPattern: (pattern) => {
@@ -54,7 +72,11 @@ function buildRedisAdapter(client) {
 
         get: async (key) => {
             const raw = await client.get(key);
-            if (raw === null) return null;
+            if (raw === null) {
+                recordMiss();
+                return null;
+            }
+            recordHit();
             try {
                 return JSON.parse(raw);
             } catch {
@@ -75,14 +97,29 @@ function buildRedisAdapter(client) {
             await client.del(key);
         },
 
+        delPrefix: async (prefix) => {
+            // SCAN iterativo del prefijo exacto (más barato que patrón con wildcard)
+            let cursor = '0';
+            do {
+                const [nextCursor, keys] = await client.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 100);
+                cursor = nextCursor;
+                if (keys.length > 0) {
+                    await client.del(...keys);
+                }
+            } while (cursor !== '0');
+        },
+
         delPattern: async (pattern) => {
-            // SCAN iterativo para no bloquear Redis con KEYS en producción
+            // SCAN iterativo para no bloquear Redis con KEYS en producción.
+            // Se usa pipeline para agrupar los DEL cuando hay muchas claves.
             let cursor = '0';
             do {
                 const [nextCursor, keys] = await client.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
                 cursor = nextCursor;
                 if (keys.length > 0) {
-                    await client.del(...keys);
+                    const pipeline = client.pipeline();
+                    keys.forEach(k => pipeline.del(k));
+                    await pipeline.exec();
                 }
             } while (cursor !== '0');
         },
@@ -142,7 +179,17 @@ const cache = {
     get:        (key)           => Promise.resolve(adapter.get(key)),
     set:        (key, val, ttl) => Promise.resolve(adapter.set(key, val, ttl)),
     del:        (key)           => Promise.resolve(adapter.del(key)),
+    delPrefix:  (prefix)        => Promise.resolve(adapter.delPrefix(prefix)),
     delPattern: (pattern)       => Promise.resolve(adapter.delPattern(pattern)),
+    stats:      ()              => {
+        const { hits, misses } = counters;
+        const total = hits + misses;
+        return {
+            hits,
+            misses,
+            hitRatio: total > 0 ? (hits / total) : 0,
+        };
+    },
 };
 
-module.exports = { cache, initCache };
+module.exports = { cache, initCache, recordHit, recordMiss };

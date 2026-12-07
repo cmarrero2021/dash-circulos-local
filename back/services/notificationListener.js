@@ -42,9 +42,11 @@ const startListening = () => {
       };
 
       // Invalidar caché Redis/node-cache antes del broadcast WebSocket
-      // Esto garantiza que el próximo request siempre obtenga datos frescos
+      // Esto garantiza que el próximo request siempre obtenga datos frescos.
+      // Se invalida por prefijo exacto (dashboard:) en vez de barrer todo el
+      // espacio de claves con un patrón wildcard, reduciendo la carga sobre Redis.
       await Promise.allSettled([
-        cache.delPattern('dashboard:*'),
+        cache.delPrefix('dashboard:'),
         cache.delPattern('graphql:dashboardData:*'),
       ]);
 

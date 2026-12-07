@@ -154,26 +154,20 @@ exports.getIndicators = async (userId) => {
     }
 
     // Fetch dias_faltantes from the view for state-level users
-    const [metaResult, totalsResult, participantesResult, diasResult] = await Promise.all([
+    const [metaResult, circulosResult, diasResult] = await Promise.all([
         pool.query(
             'SELECT COALESCE(SUM(circulos), 0) AS meta FROM metas_estado WHERE estado_id = ANY($1)',
             [allowedStates]
         ),
         pool.query(
-            `SELECT
-                COUNT(*)::integer AS acumulado,
-                COUNT(DISTINCT certificacion::date) AS dias_con_registro
-            FROM rm_circulos_remoto
-            WHERE estado_id = ANY($1);`,
-            [allowedStates]
-        ),
-        pool.query(
-            `SELECT 
-                SUM(participantes)::integer AS total_participantes,
-                AVG(participantes)::integer AS promedio_participantes
-            FROM rm_circulos_remoto
-            WHERE estado_id = ANY($1);`,
-            [allowedStates]
+          `SELECT
+              COUNT(*)::integer AS acumulado,
+              COUNT(DISTINCT certificacion::date) AS dias_con_registro,
+              SUM(participantes)::integer AS total_participantes,
+              AVG(participantes)::integer AS promedio_participantes
+          FROM rm_circulos_remoto
+          WHERE estado_id = ANY($1);`,
+          [allowedStates]
         ),
         pool.query(
             `SELECT dias_faltantes FROM vindicadores_estados WHERE estado_id = ANY($1) LIMIT 1;`,
@@ -182,10 +176,10 @@ exports.getIndicators = async (userId) => {
     ]);
 
     const meta = Number(metaResult.rows[0]?.meta || 0);
-    const acumulado = Number(totalsResult.rows[0]?.acumulado || 0);
-    const diasConRegistro = Number(totalsResult.rows[0]?.dias_con_registro || 0);
-    const participantes = Number(participantesResult.rows[0]?.total_participantes || 0);
-    const promedio = Number(participantesResult.rows[0]?.promedio_participantes || 0);
+    const acumulado = Number(circulosResult.rows[0]?.acumulado || 0);
+    const diasConRegistro = Number(circulosResult.rows[0]?.dias_con_registro || 0);
+    const participantes = Number(circulosResult.rows[0]?.total_participantes || 0);
+    const promedio = Number(circulosResult.rows[0]?.promedio_participantes || 0);
     const diasFaltantesFromView = Number(diasResult.rows[0]?.dias_faltantes ?? diasFaltantes);
 
     const diferencia = meta - acumulado;
